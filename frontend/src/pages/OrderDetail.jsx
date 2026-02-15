@@ -1,0 +1,16 @@
+import React from 'react'
+
+const OrderDetail = () => {
+  return (
+    <div className="min-h-screen py-8">
+      <div className="max-w-7xl mx-auto px-4">
+        <h1 className="text-3xl font-bold mb-6">Order Details</h1>
+        <div className="bg-white rounded-lg shadow-soft p-8">
+          <p className="text-gray-600">Order detail page coming soon...</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default OrderDetail
