@@ -18,7 +18,15 @@ class CartController extends Controller
         $user = $request->user();
         $cart = $user->cart ?? $user->cart()->create();
 
-        $cart->load(['cartItems.product', 'cartItems.product.category']);
+        // Use with() for eager loading instead of load() to avoid N+1 queries
+        $cart = Cart::with(['cartItems' => function($query) {
+            $query->with(['product' => function($q) {
+                $q->select('id', 'name', 'price', 'images', 'category_id');
+                $q->with(['category' => function($c) {
+                    $c->select('id', 'name');
+                }]);
+            }]);
+        }])->find($cart->id);
 
         return $this->successResponse($cart);
     }

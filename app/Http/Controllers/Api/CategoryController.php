@@ -11,7 +11,15 @@ class CategoryController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Category::with(['children', 'parent'])
+        $query = Category::select('id', 'name', 'slug', 'description', 'parent_id', 'sort_order', 'is_active')
+            ->with([
+                'children' => function($q) {
+                    $q->select('id', 'name', 'slug', 'parent_id', 'sort_order');
+                },
+                'parent' => function($q) {
+                    $q->select('id', 'name', 'slug');
+                }
+            ])
             ->where('is_active', true)
             ->orderBy('sort_order');
 
@@ -31,20 +39,33 @@ class CategoryController extends Controller
             return $this->notFoundResponse('Category not found');
         }
 
-        $category->load(['children', 'parent', 'activeProducts']);
+        $category->load([
+            'children' => function($q) {
+                $q->select('id', 'name', 'slug', 'parent_id', 'sort_order');
+            },
+            'parent' => function($q) {
+                $q->select('id', 'name', 'slug');
+            },
+            'activeProducts' => function($q) {
+                $q->select('id', 'name', 'slug', 'price', 'images');
+            }
+        ]);
 
         return $this->successResponse($category);
     }
 
     public function tree(): JsonResponse
     {
-        $categories = Category::with(['children' => function ($query) {
-            $query->where('is_active', true)->orderBy('sort_order');
-        }])
-        ->whereNull('parent_id')
-        ->where('is_active', true)
-        ->orderBy('sort_order')
-        ->get();
+        $categories = Category::select('id', 'name', 'slug', 'parent_id', 'sort_order')
+            ->with(['children' => function ($query) {
+                $query->select('id', 'name', 'slug', 'parent_id', 'sort_order')
+                      ->where('is_active', true)
+                      ->orderBy('sort_order');
+            }])
+            ->whereNull('parent_id')
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get();
 
         return $this->successResponse($categories);
     }

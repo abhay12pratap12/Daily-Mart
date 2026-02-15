@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
 import { ShoppingCart, MapPin, CreditCard, User, Phone, Home, ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
 import { fetchAddresses } from '../store/addressSlice'
+import { createOrder } from '../store/orderSlice'
+import { clearCart } from '../store/cartSlice'
 
 const Checkout = () => {
   const dispatch = useDispatch()
@@ -15,18 +17,21 @@ const Checkout = () => {
   
   const [selectedAddress, setSelectedAddress] = useState(null)
   const [isProcessing, setIsProcessing] = useState(false)
+  const addressInitializedRef = useRef(false)
 
   useEffect(() => {
-    // Set default address if user has one
-    const allAddresses = addresses.length > 0 ? addresses : (user?.addresses || [])
-    if (allAddresses.length > 0) {
-      const defaultAddress = allAddresses.find(addr => addr.is_default) || allAddresses[0]
-      setSelectedAddress(defaultAddress)
-    }
-    
-    // Fetch addresses from Redux
+    // Fetch addresses from Redux only once on mount
     dispatch(fetchAddresses())
-  }, [user, addresses, dispatch])
+  }, [dispatch])
+
+  useEffect(() => {
+    // Set default address only once when addresses first load
+    if (!addressInitializedRef.current && addresses.length > 0) {
+      const defaultAddress = addresses.find(addr => addr.is_default) || addresses[0]
+      setSelectedAddress(defaultAddress)
+      addressInitializedRef.current = true
+    }
+  }, [addresses])
 
   const handleAddressSelect = (address) => {
     setSelectedAddress(address)
@@ -46,27 +51,42 @@ const Checkout = () => {
 
     setIsProcessing(true)
     try {
-      const orderData = {
-        items: items.map(item => ({
-          product_id: item.id,
-          quantity: item.quantity,
-          price: item.price
-        })),
-        delivery_address_id: selectedAddress.id,
-        payment_method: 'COD',
-        total_amount: total
+      // Format address data for the API
+      const addressData = {
+        type: selectedAddress.type,
+        name: selectedAddress.name || user.name,
+        mobile: selectedAddress.mobile,
+        address_line_1: selectedAddress.address_line_1,
+        address_line_2: selectedAddress.address_line_2,
+        city: selectedAddress.city,
+        state: selectedAddress.state,
+        postal_code: selectedAddress.postal_code,
+        country: selectedAddress.country || 'India',
       }
 
-      await dispatch(createOrder(orderData)).unwrap()
+      const orderData = {
+        billing_address: addressData,
+        shipping_address: addressData,
+        payment_method: 'cod', // Cash on delivery
+        notes: `Order placed for ${user.name}`,
+      }
+
+      const result = await dispatch(createOrder(orderData)).unwrap()
       
       // Clear cart after successful order
       dispatch(clearCart())
       
-      toast.success('Order placed successfully!')
-      navigate('/orders')
+      const orderId = result?.data?.id || result?.id
+      toast.success(`Order placed successfully! Order ID: ${orderId}`)
+      
+      // Navigate to orders page
+      setTimeout(() => {
+        navigate('/account?tab=orders')
+      }, 1500)
       
     } catch (error) {
-      toast.error(error.message || 'Failed to place order')
+      toast.error(error?.message || 'Failed to place order')
+      console.error('Order error:', error)
     } finally {
       setIsProcessing(false)
     }

@@ -14,7 +14,12 @@ class ProductController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Product::with('category')
+        $query = Product::select('id', 'name', 'slug', 'price', 'compare_price', 'short_description', 'images', 'category_id', 'is_active', 'stock_quantity', 'track_quantity')
+            ->with([
+                'category' => function($query) {
+                    $query->select('id', 'name', 'slug');
+                }
+            ])
             ->active()
             ->inStock();
 
@@ -64,7 +69,12 @@ class ProductController extends Controller
 
     public function featured(Request $request): JsonResponse
     {
-        $products = Product::with('category')
+        $products = Product::select('id', 'name', 'slug', 'price', 'compare_price', 'short_description', 'images', 'category_id')
+            ->with([
+                'category' => function($query) {
+                    $query->select('id', 'name', 'slug');
+                }
+            ])
             ->active()
             ->inStock()
             ->featured()

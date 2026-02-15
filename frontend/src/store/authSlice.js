@@ -1,7 +1,10 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
 import authService from '../services/authService'
 
-// Async thunks
+/* ============================
+   ASYNC THUNKS
+============================ */
+
 export const sendOTP = createAsyncThunk(
   'auth/sendOTP',
   async ({ mobile, type = 'login' }, { rejectWithValue }) => {
@@ -9,11 +12,9 @@ export const sendOTP = createAsyncThunk(
       const response = await authService.sendOTP(mobile, type)
       return response
     } catch (error) {
-      // Handle network errors where response is undefined
-      if (!error.response) {
-        return rejectWithValue({ message: 'Network error. Please check your connection.' })
-      }
-      return rejectWithValue(error.response.data || { message: 'Failed to send OTP' })
+      return rejectWithValue(
+        error.response?.data || { message: 'Failed to send OTP' }
+      )
     }
   }
 )
@@ -25,11 +26,9 @@ export const sendRegistrationOTP = createAsyncThunk(
       const response = await authService.sendOTP(mobile, 'registration')
       return response
     } catch (error) {
-      // Handle network errors where response is undefined
-      if (!error.response) {
-        return rejectWithValue({ message: 'Network error. Please check your connection.' })
-      }
-      return rejectWithValue(error.response.data || { message: 'Failed to send OTP' })
+      return rejectWithValue(
+        error.response?.data || { message: 'Failed to send OTP' }
+      )
     }
   }
 )
@@ -41,11 +40,9 @@ export const verifyOTP = createAsyncThunk(
       const response = await authService.verifyOTP(mobile, otp, type)
       return response
     } catch (error) {
-      // Handle network errors where response is undefined
-      if (!error.response) {
-        return rejectWithValue({ message: 'Network error. Please check your connection.' })
-      }
-      return rejectWithValue(error.response.data || { message: 'Invalid OTP' })
+      return rejectWithValue(
+        error.response?.data || { message: 'Invalid OTP' }
+      )
     }
   }
 )
@@ -57,7 +54,9 @@ export const getProfile = createAsyncThunk(
       const response = await authService.getProfile()
       return response
     } catch (error) {
-      return rejectWithValue(error.response?.data || 'Invalid token')
+      return rejectWithValue(
+        error.response?.data || { message: 'Invalid token' }
+      )
     }
   }
 )
@@ -69,29 +68,37 @@ export const updateProfile = createAsyncThunk(
       const response = await authService.updateProfile(profileData)
       return response
     } catch (error) {
-      return rejectWithValue(error.response.data)
+      return rejectWithValue(
+        error.response?.data || { message: 'Failed to update profile' }
+      )
     }
   }
 )
 
 export const initializeAuth = createAsyncThunk(
   'auth/initializeAuth',
-  async (_, { rejectWithValue, dispatch }) => {
+  async (_, { rejectWithValue }) => {
     const token = localStorage.getItem('token')
+
     if (!token) {
       return rejectWithValue('No token found')
     }
-    
+
     try {
       const response = await authService.getProfile()
-      return response.data
+      return response
     } catch (error) {
-      // If token is invalid, clear it
       localStorage.removeItem('token')
-      return rejectWithValue(error.response?.data || 'Invalid token')
+      return rejectWithValue(
+        error.response?.data || { message: 'Invalid token' }
+      )
     }
   }
 )
+
+/* ============================
+   INITIAL STATE
+============================ */
 
 const token = localStorage.getItem('token')
 
@@ -103,12 +110,15 @@ const initialState = {
   isAuthenticated: !!token,
 }
 
+/* ============================
+   SLICE
+============================ */
+
 const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
     logout: (state) => {
-      console.log('Logout reducer called, current token:', localStorage.getItem('token'))
       state.user = null
       state.token = null
       state.isAuthenticated = false
@@ -120,96 +130,115 @@ const authSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      // Initialize Auth
-      .addCase(initializeAuth.pending, (state) => {
-        state.isLoading = true
-      })
-      .addCase(initializeAuth.fulfilled, (state, action) => {
-        state.isLoading = false
-        state.user = action.payload.user
-        state.isAuthenticated = true
-      })
-      .addCase(initializeAuth.rejected, (state) => {
-        state.isLoading = false
-        state.token = null
-        state.isAuthenticated = false
-      })
-      // Send OTP
+
+      /* ========= SEND OTP ========= */
       .addCase(sendOTP.pending, (state) => {
         state.isLoading = true
         state.error = null
       })
       .addCase(sendOTP.fulfilled, (state, action) => {
         state.isLoading = false
-        // Handle OTP sending response: {success, message}
-        if (action.payload.success) {
+        if (action.payload?.success) {
           state.error = null
         } else {
-          state.error = action.payload.message || 'Failed to send OTP'
+          state.error = action.payload?.message || 'Failed to send OTP'
         }
-      }, { serialize: false })
+      })
       .addCase(sendOTP.rejected, (state, action) => {
         state.isLoading = false
         state.error = action.payload?.message || 'Failed to send OTP'
       })
-      // Verify OTP
+
+      /* ========= SEND REGISTRATION OTP ========= */
+      .addCase(sendRegistrationOTP.pending, (state) => {
+        state.isLoading = true
+        state.error = null
+      })
+      .addCase(sendRegistrationOTP.fulfilled, (state, action) => {
+        state.isLoading = false
+        if (action.payload?.success) {
+          state.error = null
+        } else {
+          state.error = action.payload?.message || 'Failed to send OTP'
+        }
+      })
+      .addCase(sendRegistrationOTP.rejected, (state, action) => {
+        state.isLoading = false
+        state.error = action.payload?.message || 'Failed to send OTP'
+      })
+
+      /* ========= VERIFY OTP ========= */
       .addCase(verifyOTP.pending, (state) => {
         state.isLoading = true
         state.error = null
       })
       .addCase(verifyOTP.fulfilled, (state, action) => {
         state.isLoading = false
-        
-        console.log('=== VERIFY OTP REDUCER DEBUG ===')
-        console.log('Action payload:', action.payload)
-        
-        // Handle response structure - API returns nested data
-        const response = action.payload.data || action.payload
-        console.log('Processed response:', response)
-        
-        if (response && response.success) {
-          console.log('=== LOGIN SUCCESS ===')
+
+        const response = action.payload?.data || action.payload
+
+        if (response?.success) {
           state.user = response.user
           state.token = response.token
           state.isAuthenticated = true
           localStorage.setItem('token', response.token)
         } else {
-          console.log('=== LOGIN FAILED ===')
           state.error = response?.message || 'Login failed'
         }
-      }, { serialize: false })
+      })
       .addCase(verifyOTP.rejected, (state, action) => {
         state.isLoading = false
         state.error = action.payload?.message || 'Invalid OTP'
       })
-      // Get Profile
+
+      /* ========= GET PROFILE ========= */
       .addCase(getProfile.pending, (state) => {
         state.isLoading = true
       })
       .addCase(getProfile.fulfilled, (state, action) => {
         state.isLoading = false
-        // Handle response structure: {success, message, user}
-        if (action.payload.success) {
-          state.user = action.payload.user
-          state.token = action.payload.token
+
+        const response = action.payload?.data || action.payload
+
+        if (response?.success) {
+          // Extract user and token from data object if present
+          state.user = response.data?.user || response.user
+          state.token = response.data?.token || response.token || state.token
           state.isAuthenticated = true
-          localStorage.setItem('token', action.payload.token)
+          // Only update token if it's a new one
+          if (response.data?.token) {
+            localStorage.setItem('token', response.data.token)
+          }
         } else {
-          state.error = action.payload.message || 'Failed to get profile'
+          state.error = response?.message || 'Failed to get profile'
         }
       })
       .addCase(getProfile.rejected, (state, action) => {
         state.isLoading = false
-        state.error = action.payload?.message || 'Failed to get profile'
+        state.token = null
+        state.user = null
+        state.isAuthenticated = false
+        state.error = action.payload?.message || 'Session expired'
       })
-      // Update Profile
+
+      /* ========= UPDATE PROFILE ========= */
       .addCase(updateProfile.pending, (state) => {
         state.isLoading = true
         state.error = null
       })
       .addCase(updateProfile.fulfilled, (state, action) => {
         state.isLoading = false
-        state.user = action.payload.user
+
+        const response = action.payload?.data || action.payload
+
+        // Merge instead of overwrite (IMPORTANT FIX)
+        const userData = response.data?.user || response.user
+        if (userData) {
+          state.user = {
+            ...state.user,
+            ...userData,
+          }
+        }
       })
       .addCase(updateProfile.rejected, (state, action) => {
         state.isLoading = false

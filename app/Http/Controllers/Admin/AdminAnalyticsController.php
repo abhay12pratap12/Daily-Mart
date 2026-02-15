@@ -14,6 +14,45 @@ use Carbon\Carbon;
 
 class AdminAnalyticsController extends Controller
 {
+    public function dashboardStats(Request $request): JsonResponse
+    {
+        $today = Carbon::today();
+        $thisMonth = Carbon::now()->startOfMonth();
+
+        // Total Revenue (all paid orders)
+        $totalRevenue = Order::where('payment_status', 'completed')->sum('total');
+        
+        // Today's Revenue
+        $todayRevenue = Order::where('payment_status', 'completed')
+            ->whereDate('created_at', $today)
+            ->sum('total');
+
+        // Total Orders
+        $totalOrders = Order::count();
+
+        // Pending Orders
+        $pendingOrders = Order::where('status', 'pending')->count();
+
+        // Total Products
+        $totalProducts = Product::count();
+
+        // Total Users
+        $totalUsers = User::count();
+
+        // Average Order Value
+        $averageOrderValue = $totalOrders > 0 ? $totalRevenue / $totalOrders : 0;
+
+        return $this->successResponse([
+            'totalRevenue' => (float) $totalRevenue,
+            'todayRevenue' => (float) $todayRevenue,
+            'totalOrders' => $totalOrders,
+            'totalProducts' => $totalProducts,
+            'totalUsers' => $totalUsers,
+            'pendingOrders' => $pendingOrders,
+            'averageOrderValue' => (float) $averageOrderValue,
+        ]);
+    }
+
     public function dashboard(Request $request): JsonResponse
     {
         $today = Carbon::today();
@@ -314,5 +353,78 @@ class AdminAnalyticsController extends Controller
             'Content-Type' => 'text/csv',
             'Content-Disposition' => 'attachment; filename="' . $filename . '.csv"',
         ]);
+    }
+
+    public function orderStats(Request $request): JsonResponse
+    {
+        $period = $request->get('period', 'month');
+        $startDate = null;
+        $endDate = Carbon::now();
+
+        switch ($period) {
+            case 'today':
+                $startDate = Carbon::today();
+                break;
+            case 'week':
+                $startDate = Carbon::now()->subDays(7);
+                break;
+            case 'month':
+                $startDate = Carbon::now()->startOfMonth();
+                break;
+            case 'year':
+                $startDate = Carbon::now()->startOfYear();
+                break;
+            default:
+                $startDate = Carbon::now()->startOfMonth();
+        }
+
+        $statusData = Order::whereBetween('created_at', [$startDate, $endDate])
+            ->selectRaw('status, COUNT(*) as count')
+            ->groupBy('status')
+            ->orderBy('count', 'desc')
+            ->get();
+
+        return $this->successResponse($statusData);
+    }
+
+    public function bestSelling(Request $request): JsonResponse
+    {
+        $period = $request->get('period', 'month');
+        $startDate = null;
+        $endDate = Carbon::now();
+
+        switch ($period) {
+            case 'today':
+                $startDate = Carbon::today();
+                break;
+            case 'week':
+                $startDate = Carbon::now()->subDays(7);
+                break;
+            case 'month':
+                $startDate = Carbon::now()->startOfMonth();
+                break;
+            case 'year':
+                $startDate = Carbon::now()->startOfYear();
+                break;
+            default:
+                $startDate = Carbon::now()->startOfMonth();
+        }
+
+        $bestSellingProducts = DB::table('products')
+            ->select(
+                'products.id',
+                'products.name as product_name',
+                DB::raw('SUM(CAST(order_items.quantity AS UNSIGNED)) as total_quantity'),
+                DB::raw('SUM(CAST(order_items.quantity AS UNSIGNED) * CAST(order_items.price AS DECIMAL(10,2))) as total_revenue')
+            )
+            ->join('order_items', 'products.id', '=', 'order_items.product_id')
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->whereBetween('orders.created_at', [$startDate, $endDate])
+            ->groupBy('products.id', 'products.name')
+            ->orderBy('total_quantity', 'desc')
+            ->limit(10)
+            ->get();
+
+        return $this->successResponse($bestSellingProducts);
     }
 }

@@ -3,6 +3,7 @@ import authSlice from './authSlice'
 import cartSlice from './cartSlice'
 import productSlice from './productSlice'
 import addressSlice from './addressSlice'
+import orderSlice from './orderSlice'
 
 export const store = configureStore({
   reducer: {
@@ -10,6 +11,7 @@ export const store = configureStore({
     cart: cartSlice,
     products: productSlice,
     addresses: addressSlice,
+    orders: orderSlice,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

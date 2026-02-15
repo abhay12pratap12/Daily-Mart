@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { User, MapPin, ShoppingBag, Settings, LogOut, Package, ChevronRight, Mail, Lock } from 'lucide-react'
+import { User, MapPin, ShoppingBag, Settings, LogOut, Package, ChevronRight, Mail, Lock, Calendar, DollarSign, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { getProfile, updateProfile, logout } from '../store/authSlice'
 import { createAddress, fetchAddresses } from '../store/addressSlice'
+import { fetchOrders, cancelOrder } from '../store/orderSlice'
 
 const Account = () => {
   const dispatch = useDispatch()
@@ -12,8 +13,11 @@ const Account = () => {
   const { user, isAuthenticated } = useSelector((state) => state.auth)
   const addressesState = useSelector((state) => state.addresses || {})
   const { addresses = [], isLoading: addressesLoading } = addressesState
+  const ordersState = useSelector((state) => state.orders || {})
+  const { orders = [], isLoading: ordersLoading } = ordersState
   const [activeTab, setActiveTab] = useState('profile')
   const [showAddressForm, setShowAddressForm] = useState(false)
+  const [cancelingOrderId, setCancelingOrderId] = useState(null)
   const [formData, setFormData] = useState({
     type: 'home',
     mobile: '',
@@ -29,12 +33,21 @@ const Account = () => {
 
   useEffect(() => {
     dispatch(getProfile())
-    
-    // Only fetch addresses if user is authenticated and addresses tab is active
+  }, [dispatch])
+
+  useEffect(() => {
+    // Fetch addresses only when switching to addresses tab and user is authenticated
     if (isAuthenticated && activeTab === 'addresses') {
       dispatch(fetchAddresses())
     }
-  }, [dispatch, isAuthenticated, activeTab])
+  }, [activeTab, isAuthenticated, dispatch])
+
+  useEffect(() => {
+    // Fetch orders only when switching to orders tab and user is authenticated
+    if (isAuthenticated && activeTab === 'orders') {
+      dispatch(fetchOrders())
+    }
+  }, [activeTab, isAuthenticated, dispatch])
 
   // Set active tab from URL parameter
   useEffect(() => {
@@ -103,6 +116,41 @@ const Account = () => {
     } catch (error) {
       toast.error(error.message || 'Failed to add address')
     }
+  }
+
+  const handleCancelOrder = async (orderId) => {
+    if (!window.confirm('Are you sure you want to cancel this order?')) {
+      return
+    }
+
+    setCancelingOrderId(orderId)
+    try {
+      await dispatch(cancelOrder(orderId)).unwrap()
+      toast.success('Order cancelled successfully')
+      // Refresh orders list
+      dispatch(fetchOrders())
+    } catch (error) {
+      toast.error(error?.message || 'Failed to cancel order')
+    } finally {
+      setCancelingOrderId(null)
+    }
+  }
+
+  const getStatusColor = (status) => {
+    const colors = {
+      pending: 'bg-yellow-100 text-yellow-800',
+      confirmed: 'bg-blue-100 text-blue-800',
+      processing: 'bg-blue-100 text-blue-800',
+      shipped: 'bg-purple-100 text-purple-800',
+      delivered: 'bg-green-100 text-green-800',
+      cancelled: 'bg-red-100 text-red-800',
+      failed: 'bg-red-100 text-red-800',
+    }
+    return colors[status] || 'bg-gray-100 text-gray-800'
+  }
+
+  const canCancelOrder = (status) => {
+    return ['pending', 'confirmed'].includes(status)
   }
 
   const downloadReceipt = async () => {
@@ -271,6 +319,15 @@ const Account = () => {
                       </div>
                     </div>
                     <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Recipient Name</label>
+                      <input
+                        type="text"
+                        name="name"
+                        placeholder="Full name"
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      />
+                    </div>
+                    <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Address Line 1</label>
                       <input
                         type="text"
@@ -426,28 +483,170 @@ const Account = () => {
           {/* Orders Tab */}
           {activeTab === 'orders' && (
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold">My Orders</h2>
+              <h2 className="text-lg font-semibold mb-4">My Orders</h2>
 
-              {user?.orders?.length ? (
-                user.orders.map((order) => (
-                  <div key={order.id} className="border p-4 rounded-lg">
-                    <p className="font-medium">Order #{order.order_number}</p>
-                    <p className="text-sm text-gray-600">
-                      {new Date(order.created_at).toLocaleDateString()}
-                    </p>
-                    <p className="text-sm text-gray-600">
-                      Total: ₹{order.total_amount}
-                    </p>
-                    <button
-                      onClick={() => downloadReceipt(order.id)}
-                      className="text-primary-600 text-sm mt-2"
-                    >
-                      Download Receipt
-                    </button>
-                  </div>
-                ))
+              {ordersLoading && orders.length === 0 ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="loading-spinner"></div>
+                </div>
+              ) : orders?.length ? (
+                orders.map((order) => {
+                  const orderItems = order.orderItems || [];
+                  const hasItems = Array.isArray(orderItems) && orderItems.length > 0;
+                  
+                  return (
+                    <div key={order.id} className="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow">
+                      {/* Order Header */}
+                      <div className="bg-gradient-to-r from-gray-50 to-white p-4 border-b">
+                        <div className="flex items-center justify-between mb-2">
+                          <div>
+                            <h3 className="text-lg font-bold text-gray-900">Order #{order.id}</h3>
+                            <div className="flex items-center gap-4 mt-2 text-sm text-gray-600">
+                              <div className="flex items-center gap-1">
+                                <Calendar className="w-4 h-4" />
+                                {new Date(order.created_at).toLocaleDateString('en-IN', { 
+                                  year: 'numeric', 
+                                  month: 'long', 
+                                  day: 'numeric' 
+                                })}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <DollarSign className="w-4 h-4" />
+                                <span className="font-semibold text-gray-900">₹{parseFloat(order.total).toFixed(2)}</span>
+                              </div>
+                            </div>
+                          </div>
+                          <span className={`px-4 py-2 rounded-full text-sm font-medium capitalize ${getStatusColor(order.status)}`}>
+                            {order.status}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Order Items */}
+                      <div className="p-4">
+                        <h4 className="text-sm font-semibold text-gray-900 mb-3">Order Items ({hasItems ? orderItems.length : 0})</h4>
+                        {hasItems ? (
+                          <div className="space-y-3 mb-4">
+                            {orderItems.map((item) => (
+                              <div key={item.id} className="flex gap-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+                                {/* Product Image */}
+                                <div className="flex-shrink-0">
+                                  {item.product?.images ? (
+                                    <img 
+                                      src={typeof item.product.images === 'string' ? JSON.parse(item.product.images)[0] : item.product.images[0]} 
+                                      alt={item.product_name}
+                                      className="w-16 h-16 object-cover rounded border"
+                                      onError={(e) => {
+                                        e.target.style.display = 'none'
+                                      }}
+                                    />
+                                  ) : (
+                                    <div className="w-16 h-16 bg-gray-300 rounded flex items-center justify-center">
+                                      <Package className="w-8 h-8 text-gray-500" />
+                                    </div>
+                                  )}
+                                </div>
+                                
+                                {/* Product Details */}
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-medium text-gray-900 truncate">{item.product_name || 'Product'}</p>
+                                  <p className="text-sm text-gray-600">SKU: {item.product_sku || 'N/A'}</p>
+                                  <div className="flex items-center gap-2 mt-2">
+                                    <span className="text-sm bg-primary-50 text-primary-700 px-2 py-1 rounded">
+                                      Qty: {item.quantity}
+                                    </span>
+                                    <span className="text-sm text-gray-600">@</span>
+                                    <span className="text-sm font-medium text-gray-900">₹{parseFloat(item.price).toFixed(2)} each</span>
+                                  </div>
+                                </div>
+                                
+                                {/* Price */}
+                                <div className="flex-shrink-0 text-right">
+                                  <p className="font-semibold text-gray-900">₹{parseFloat(item.total).toFixed(2)}</p>
+                                  <a 
+                                    href={`/product/${item.product_id}`}
+                                    className="text-xs text-primary-600 hover:text-primary-700 hover:underline mt-2 block"
+                                  >
+                                    View Product →
+                                  </a>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+                            <p className="text-sm text-yellow-800">
+                              <strong>No items found in this order.</strong> This may be a legacy order. 
+                              <a href="/shop" className="underline ml-1 font-medium">Continue Shopping →</a>
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Shipping Address */}
+                      {order.shipping_address && (
+                        <div className="px-4 py-3 bg-blue-50 border-t">
+                          <h4 className="text-sm font-semibold text-gray-900 mb-2 flex items-center gap-2">
+                            <MapPin className="w-4 h-4" />
+                            Shipping Address
+                          </h4>
+                          <p className="text-sm text-gray-700">
+                            {typeof order.shipping_address === 'string' 
+                              ? (() => {
+                                  try {
+                                    const addr = JSON.parse(order.shipping_address);
+                                    return `${addr.address_line_1}${addr.address_line_2 ? ', ' + addr.address_line_2 : ''}, ${addr.city}, ${addr.state} ${addr.postal_code}`;
+                                  } catch {
+                                    return order.shipping_address;
+                                  }
+                                })()
+                              : `${order.shipping_address.address_line_1}${order.shipping_address.address_line_2 ? ', ' + order.shipping_address.address_line_2 : ''}, ${order.shipping_address.city}, ${order.shipping_address.state} ${order.shipping_address.postal_code}`
+                            }
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Order Footer */}
+                      <div className="px-4 py-3 bg-gray-50 border-t flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center gap-6 text-sm">
+                          <div>
+                            <p className="text-gray-600">Payment</p>
+                            <p className="font-medium text-gray-900 capitalize">{order.payment?.[0]?.method || order.payment_method || 'N/A'}</p>
+                          </div>
+                          <div>
+                            <p className="text-gray-600">Payment Status</p>
+                            <p className={`font-medium capitalize ${order.payment?.[0]?.status === 'completed' ? 'text-green-600' : 'text-yellow-600'}`}>
+                              {order.payment?.[0]?.status || order.payment_status || 'N/A'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {canCancelOrder(order.status) && (
+                            <button
+                              onClick={() => handleCancelOrder(order.id)}
+                              disabled={cancelingOrderId === order.id}
+                              className="flex items-center gap-2 px-3 py-2 bg-red-50 text-red-600 rounded hover:bg-red-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+                            >
+                              <X className="w-4 h-4" />
+                              {cancelingOrderId === order.id ? 'Cancelling...' : 'Cancel Order'}
+                            </button>
+                          )}
+                          <a
+                            href="/shop"
+                            className="px-3 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 transition-colors text-sm font-medium"
+                          >
+                            Shop More
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
               ) : (
-                <p className="text-gray-500">No orders found.</p>
+                <div className="text-center py-8">
+                  <Package className="w-12 h-12 text-gray-300 mx-auto mb-2" />
+                  <p className="text-gray-500">No orders found. Start shopping now!</p>
+                </div>
               )}
             </div>
           )}

@@ -191,48 +191,57 @@ class AdminOrderController extends Controller
         }
     }
 
-    public function export(Request $request): JsonResponse
+    public function export(Request $request)
     {
-        $request->validate([
-            'start_date' => 'required|date',
-            'end_date' => 'required|date|after_or_equal:start_date',
-            'format' => 'required|in:csv,xlsx',
-            'status' => 'nullable|in:pending,confirmed,processing,shipped,delivered,cancelled,refunded',
-        ]);
-
-        $startDate = $request->start_date;
-        $endDate = $request->end_date;
-
-        $query = Order::with(['user', 'orderItems.product'])
-            ->whereBetween('created_at', [$startDate, $endDate]);
+        // Get all orders or filter based on status
+        $query = Order::with(['user', 'orderItems.product', 'payment']);
 
         if ($request->has('status')) {
             $query->where('status', $request->status);
         }
 
+        if ($request->has('start_date')) {
+            $query->whereDate('created_at', '>=', $request->start_date);
+        }
+
+        if ($request->has('end_date')) {
+            $query->whereDate('created_at', '<=', $request->end_date);
+        }
+
         $orders = $query->get();
 
-        $filename = 'orders_' . $startDate . '_to_' . $endDate;
+        // Generate CSV
+        $headers = [
+            'Order ID', 'Order Number', 'Customer Name', 'Email', 'Phone', 
+            'Total Amount', 'Status', 'Payment Status', 'Items Count', 'Created Date'
+        ];
 
-        return $this->successResponse([
-            'download_url' => route('admin.orders.download', [
-                'filename' => $filename,
-                'format' => $request->format
-            ])
-        ], 'Orders ready for export');
-    }
+        $callback = function () use ($orders, $headers) {
+            $file = fopen('php://output', 'w');
+            fputcsv($file, $headers);
 
-    public function download(Request $request, string $filename, string $format)
-    {
-        // This would typically use a queued job for large exports
-        // For simplicity, we'll generate on the fly
-        $orders = Order::with(['user', 'orderItems.product'])->get();
+            foreach ($orders as $order) {
+                fputcsv($file, [
+                    $order->id,
+                    $order->order_number,
+                    $order->user->name ?? 'N/A',
+                    $order->user->email ?? 'N/A',
+                    $order->user->phone ?? 'N/A',
+                    number_format($order->total, 2),
+                    $order->status,
+                    $order->payment_status ?? 'N/A',
+                    $order->orderItems->count(),
+                    $order->created_at->format('Y-m-d H:i:s'),
+                ]);
+            }
 
-        if ($format === 'csv') {
-            return Excel::download(new OrdersExport($orders), $filename . '.csv');
-        } else {
-            return Excel::download(new OrdersExport($orders), $filename . '.xlsx');
-        }
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, [
+            'Content-Type' => 'text/csv; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="orders-' . date('Y-m-d') . '.csv"',
+        ]);
     }
 
     public function statistics(Request $request): JsonResponse

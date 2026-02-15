@@ -193,17 +193,33 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Logged out successfully'
+            'message' => 'Logged out successfully',
+            'data' => null
         ]);
     }
 
     public function profile(Request $request)
     {
-        $user = $request->user()->load(['addresses', 'defaultAddress']);
+        // Use with() to avoid N+1 queries
+        $user = $request->user();
+        $user->load([
+            'addresses' => function($query) {
+                $query->select('id', 'user_id', 'type', 'mobile', 'address_line_1', 'address_line_2', 'city', 'state', 'postal_code', 'country', 'is_default')
+                       ->orderBy('is_default', 'desc')
+                       ->orderBy('created_at', 'desc');
+            },
+            'defaultAddress' => function($query) {
+                $query->select('id', 'user_id', 'type', 'mobile', 'address_line_1', 'address_line_2', 'city', 'state', 'postal_code', 'country', 'is_default');
+            }
+        ]);
 
         return response()->json([
             'success' => true,
-            'user' => $user
+            'message' => 'Profile retrieved successfully',
+            'data' => [
+                'user' => $user,
+                'token' => $request->bearerToken()
+            ]
         ]);
     }
 
@@ -229,7 +245,9 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Profile updated successfully',
-            'user' => $user
+            'data' => [
+                'user' => $user
+            ]
         ]);
     }
 

@@ -86,8 +86,9 @@ const addressSlice = createSlice({
       .addCase(fetchAddresses.fulfilled, (state, action) => {
         state.isLoading = false
         // Handle different response structures
-        const response = action.payload.data || action.payload
-        state.addresses = response.data || response || []
+        const response = action.payload?.data || action.payload
+        // Extract addresses from nested data structure
+        state.addresses = Array.isArray(response?.data) ? response.data : (Array.isArray(response) ? response : [])
       })
       .addCase(fetchAddresses.rejected, (state, action) => {
         state.isLoading = false
@@ -101,8 +102,8 @@ const addressSlice = createSlice({
       .addCase(createAddress.fulfilled, (state, action) => {
         state.isLoading = false
         // Handle different response structures
-        const response = action.payload.data || action.payload
-        const newAddress = response.data || response
+        const response = action.payload?.data || action.payload
+        const newAddress = response?.data || response
         if (newAddress && newAddress.id) {
           state.addresses.push(newAddress)
         }
@@ -113,7 +114,8 @@ const addressSlice = createSlice({
       })
       // Update Address
       .addCase(updateAddress.fulfilled, (state, action) => {
-        const updatedAddress = action.payload.data || action.payload
+        const response = action.payload?.data || action.payload
+        const updatedAddress = response?.data || response
         const index = state.addresses.findIndex(addr => addr.id === updatedAddress.id)
         if (index !== -1) {
           state.addresses[index] = updatedAddress
@@ -131,7 +133,8 @@ const addressSlice = createSlice({
       })
       // Set Default Address
       .addCase(setDefaultAddress.fulfilled, (state, action) => {
-        const updatedAddress = action.payload.data || action.payload
+        const response = action.payload?.data || action.payload
+        const updatedAddress = response?.data || response
         // Update all addresses to remove default flag
         state.addresses.forEach(addr => {
           addr.is_default = false

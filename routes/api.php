@@ -111,8 +111,13 @@ Route::prefix('admin')->group(function () {
     // Protected admin routes
     Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
         // Dashboard
+        Route::get('/dashboard-stats', [AdminAnalyticsController::class, 'dashboardStats']);
         Route::get('/dashboard', [AdminAnalyticsController::class, 'dashboard']);
         Route::get('/analytics', [AdminAnalyticsController::class, 'analytics']);
+        
+        // Analytics sub-routes
+        Route::get('/analytics/orders', [AdminAnalyticsController::class, 'orderStats']);
+        Route::get('/analytics/best-selling', [AdminAnalyticsController::class, 'bestSelling']);
 
         // Categories
         Route::apiResource('categories', AdminCategoryController::class);
@@ -125,7 +130,7 @@ Route::prefix('admin')->group(function () {
         // Orders
         Route::apiResource('orders', AdminOrderController::class);
         Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus']);
-        Route::get('/orders/export', [AdminOrderController::class, 'export']);
+        Route::get('/orders-export', [AdminOrderController::class, 'export']);
 
         // Users
         Route::apiResource('users', AdminUserController::class);

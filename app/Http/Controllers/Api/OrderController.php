@@ -28,12 +28,68 @@ class OrderController extends Controller
     {
         $user = $request->user();
         
-        $orders = $user->orders()
-            ->with(['orderItems.product', 'payment'])
+        $ordersPaginated = $user->orders()
+            ->with('orderItems.product', 'payment')
             ->orderBy('created_at', 'desc')
             ->paginate($request->get('per_page', 10));
 
-        return $this->successResponse($orders);
+        // Transform the orders while preserving pagination structure
+        $ordersData = $ordersPaginated->getCollection()->map(function($order) {
+            return [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'user_id' => $order->user_id,
+                'status' => $order->status,
+                'subtotal' => $order->subtotal,
+                'tax' => $order->tax,
+                'shipping' => $order->shipping,
+                'discount' => $order->discount,
+                'total' => $order->total,
+                'currency' => $order->currency,
+                'payment_status' => $order->payment_status,
+                'billing_address' => $order->billing_address,
+                'shipping_address' => $order->shipping_address,
+                'notes' => $order->notes,
+                'created_at' => $order->created_at,
+                'updated_at' => $order->updated_at,
+                'shipped_at' => $order->shipped_at,
+                'delivered_at' => $order->delivered_at,
+                'orderItems' => $order->orderItems->map(function($item) {
+                    return [
+                        'id' => $item->id,
+                        'order_id' => $item->order_id,
+                        'product_id' => $item->product_id,
+                        'product_name' => $item->product_name,
+                        'product_sku' => $item->product_sku,
+                        'quantity' => $item->quantity,
+                        'price' => $item->price,
+                        'total' => $item->total,
+                        'product_attributes' => $item->product_attributes,
+                        'product' => $item->product ? [
+                            'id' => $item->product->id,
+                            'name' => $item->product->name,
+                            'slug' => $item->product->slug,
+                            'images' => $item->product->images,
+                        ] : null,
+                    ];
+                })->toArray(),
+                'payment' => $order->payment->map(function($p) {
+                    return [
+                        'id' => $p->id,
+                        'order_id' => $p->order_id,
+                        'method' => $p->method,
+                        'status' => $p->status,
+                        'amount' => $p->amount,
+                        'transaction_id' => $p->transaction_id,
+                    ];
+                })->toArray(),
+            ];
+        });
+
+        // Put the transformed collection back into pagination object
+        $ordersPaginated->setCollection($ordersData);
+
+        return $this->successResponse($ordersPaginated);
     }
 
     public function show(Request $request, Order $order): JsonResponse
@@ -44,9 +100,59 @@ class OrderController extends Controller
             return $this->unauthorizedResponse();
         }
 
-        $order->load(['orderItems.product', 'payment']);
+        $order->load('orderItems.product', 'payment');
 
-        return $this->successResponse($order);
+        $orderData = [
+            'id' => $order->id,
+            'order_number' => $order->order_number,
+            'user_id' => $order->user_id,
+            'status' => $order->status,
+            'subtotal' => $order->subtotal,
+            'tax' => $order->tax,
+            'shipping' => $order->shipping,
+            'discount' => $order->discount,
+            'total' => $order->total,
+            'currency' => $order->currency,
+            'payment_status' => $order->payment_status,
+            'billing_address' => $order->billing_address,
+            'shipping_address' => $order->shipping_address,
+            'notes' => $order->notes,
+            'created_at' => $order->created_at,
+            'updated_at' => $order->updated_at,
+            'shipped_at' => $order->shipped_at,
+            'delivered_at' => $order->delivered_at,
+            'orderItems' => $order->orderItems->map(function($item) {
+                return [
+                    'id' => $item->id,
+                    'order_id' => $item->order_id,
+                    'product_id' => $item->product_id,
+                    'product_name' => $item->product_name,
+                    'product_sku' => $item->product_sku,
+                    'quantity' => $item->quantity,
+                    'price' => $item->price,
+                    'total' => $item->total,
+                    'product_attributes' => $item->product_attributes,
+                    'product' => $item->product ? [
+                        'id' => $item->product->id,
+                        'name' => $item->product->name,
+                        'slug' => $item->product->slug,
+                        'images' => $item->product->images,
+                    ] : null,
+                ];
+            })->toArray(),
+            'payment' => $order->payment->map(function($p) {
+                return [
+                    'id' => $p->id,
+                    'order_id' => $p->order_id,
+                    'method' => $p->method,
+                    'status' => $p->status,
+                    'amount' => $p->amount,
+                    'transaction_id' => $p->transaction_id,
+                ];
+            })->toArray(),
+        ];
+
+        return $this->successResponse($orderData);
     }
 
     public function store(Request $request): JsonResponse

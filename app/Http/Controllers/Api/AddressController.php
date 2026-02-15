@@ -13,6 +13,7 @@ class AddressController extends Controller
     {
         $addresses = $request->user()
             ->addresses()
+            ->select('id', 'user_id', 'type', 'name', 'mobile', 'address_line_1', 'address_line_2', 'city', 'state', 'postal_code', 'country', 'is_default', 'created_at')
             ->orderBy('is_default', 'desc')
             ->orderBy('created_at', 'desc')
             ->get();

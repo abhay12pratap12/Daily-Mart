@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 // Layout Components
 import Layout from './components/Layout';
 import PublicLayout from './components/PublicLayout';
+import AdminLayout from './components/AdminLayout';
 import AuthInitializer from './components/AuthInitializer';
 
 // Page Components
@@ -63,7 +64,7 @@ function App() {
         {/* Admin Routes */}
         <Route path="/admin" element={
           <ProtectedRoute requiredRole="admin">
-            <Layout />
+            <AdminLayout />
           </ProtectedRoute>
         }>
           <Route index element={<AdminDashboard />} />
